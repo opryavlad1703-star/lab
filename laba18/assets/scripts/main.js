@@ -1,13 +1,3 @@
-const makeProductSvg = (label, color) =>
-    `data:image/svg+xml;utf8,${encodeURIComponent(
-        `<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200" viewBox="0 0 300 200">
-            <rect width="300" height="200" rx="16" fill="${color}" fill-opacity="0.14"/>
-            <rect x="75" y="45" width="150" height="85" rx="12" fill="none" stroke="${color}" stroke-width="4"/>
-            <circle cx="150" cy="87" r="20" fill="none" stroke="${color}" stroke-width="4"/>
-            <text x="150" y="162" font-family="Inter, Arial, sans-serif" font-size="16" font-weight="700" fill="${color}" text-anchor="middle">${label}</text>
-        </svg>`
-    )}`;
-    
 const techStoreProducts = [
     { id: 1, title: "Відеокарта Inno3D iChill X4 RTX 3070 8GB", price: 360.00, category: "Комплектуючі", image: "https://content.rozetka.com.ua/goods/images/big/246319969.jpg" },
     { id: 2, title: "Процесор AMD Ryzen 5 7500F AM5", price: 185.50, category: "Комплектуючі", image: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcQpRjjPrIAdK_mvILV29l69D2WN_scykkXgP-E-XXMiGYX3gnLYiBTEbR4m&s=10" },
@@ -23,12 +13,87 @@ const techStoreProducts = [
     { id: 12, title: "Смарт-годинник Garmin Forerunner 265", price: 350.00, category: "Гаджети", image: "https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcR2_FsxyokBIa08_fE580QsiT9SgbNBBT5qf5Z6A_6ARQ&s" }
 ];
 
-let globalStoreProducts = techStoreProducts;
-const orderService = new OrderProcessingService({
-    currency: 'USD',
-    defaultPromoDiscount: 10,
-    allowedPaymentMethods: ['card', 'apple_pay', 'cash']
+function ensureFavoritesModal() {
+    let modal = document.getElementById('favoritesOverlay');
+    if (!modal) {
+        const wrapper = document.createElement('div');
+        wrapper.innerHTML = `
+            <div class="modal-overlay hidden" id="favoritesOverlay">
+                <div class="modal-window modal-window-wide">
+                    <div class="modal-header">
+                        <h2>❤️ Обрані товари</h2>
+                        <button class="close-btn" id="closeFavBtn">×</button>
+                    </div>
+                    <div class="fav-modal-body" id="favTableContainer"></div>
+                    <div class="modal-footer fav-modal-footer">
+                        <button type="button" id="btnAddAllFavToCart" class="btn btn-primary btn-full">
+                            🛒 Додати всі обрані в кошик
+                        </button>
+                    </div>
+                </div>
+            </div>
+        `;
+        modal = wrapper.firstElementChild;
+        document.body.appendChild(modal);
+    } else if (modal.parentElement !== document.body) {
+        document.body.appendChild(modal);
+    }
+    return modal;
+}
+
+document.addEventListener('click', (event) => {
+    if (event.target.closest('#openFavBtn')) {
+        const modal = ensureFavoritesModal();
+        renderFavoritesTable();
+        modal.classList.remove('hidden');
+        return;
+    }
+
+    if (event.target.closest('#closeFavBtn') || event.target.id === 'favoritesOverlay') {
+        const modal = document.getElementById('favoritesOverlay');
+        if (modal) modal.classList.add('hidden');
+        return;
+    }
+
+    const favModal = event.target.closest('#favoritesOverlay');
+    if (!favModal) return;
+
+    const addBtn = event.target.closest('.btn-fav-to-cart');
+    if (addBtn) {
+        window.addToCart(addBtn.dataset.id);
+        addBtn.textContent = '✓ Додано';
+        setTimeout(() => {
+            addBtn.textContent = '+ У кошик';
+        }, 900);
+        return;
+    }
+
+    const removeBtn = event.target.closest('.btn-remove-fav');
+    if (removeBtn) {
+        const idToRemove = Number(removeBtn.dataset.id);
+        favoriteProductIds = favoriteProductIds.filter(id => id !== idToRemove);
+        saveFavoritesToStorage(favoriteProductIds);
+        renderFavoritesZone();
+        applyAllFilters();
+        return;
+    }
+
+    if (event.target.closest('#btnAddAllFavToCart')) {
+        if (favoriteProductIds.length === 0) return;
+        favoriteProductIds.forEach(id => window.addToCart(id));
+        favModal.classList.add('hidden');
+        openCartModal();
+    }
 });
+
+let globalStoreProducts = techStoreProducts;
+const orderService = typeof OrderProcessingService !== 'undefined'
+    ? new OrderProcessingService({
+        currency: 'USD',
+        defaultPromoDiscount: 10,
+        allowedPaymentMethods: ['card', 'apple_pay', 'cash']
+    })
+    : null;
 let lastGeneratedPayloadJson = '';
 
 const THEME_STORAGE_KEY = 'techshop_theme';
@@ -205,7 +270,9 @@ window.addToCart = function(productId) {
                 : item
         );
     } else {
-        const snapshot = orderService.sanitizeProductForCart(product);
+        const snapshot = orderService
+            ? orderService.sanitizeProductForCart(product)
+            : { id: product.id, title: product.title, price: product.price, category: product.category, image: product.image };
         cart = [...cart, { ...snapshot, quantity: 1 }];
     }
 
@@ -232,7 +299,65 @@ window.changeCartQuantity = function(productId, delta) {
     updateCartSummary();
 };
 
+function renderFavoritesTable() {
+    const tableContainer = document.getElementById('favTableContainer');
+    const addAllBtn = document.getElementById('btnAddAllFavToCart');
+    const favBadge = document.getElementById('favCountBadge');
+
+    if (favBadge) favBadge.textContent = favoriteProductIds.length;
+
+    const favoriteItems = globalStoreProducts.filter(product => favoriteProductIds.includes(product.id));
+    if (addAllBtn) addAllBtn.disabled = favoriteItems.length === 0;
+
+    if (!tableContainer) return;
+
+    if (favoriteItems.length === 0) {
+        tableContainer.innerHTML = '<p class="empty-cart-msg" style="text-align:center; color:var(--text-muted); padding: 2rem 0;">Список обраного порожній. Натисніть 🤍 на картці товару.</p>';
+        return;
+    }
+
+    tableContainer.innerHTML = `
+        <table class="fav-table">
+            <thead>
+                <tr>
+                    <th>Товар</th>
+                    <th>Ціна</th>
+                    <th style="text-align: right;">Дії</th>
+                </tr>
+            </thead>
+            <tbody>
+                ${favoriteItems.map(item => `
+                    <tr>
+                        <td>
+                            <div class="fav-table-product">
+                                <img src="${item.image}" alt="${item.title}" class="fav-table-img">
+                                <div>
+                                    <div class="fav-table-title">${item.title}</div>
+                                    <div class="fav-table-cat">${item.category}</div>
+                                </div>
+                            </div>
+                        </td>
+                        <td class="fav-table-price">$${item.price.toFixed(2)}</td>
+                        <td>
+                            <div class="fav-table-actions">
+                                <button type="button" class="btn btn-primary btn-fav-to-cart" data-id="${item.id}">
+                                    + У кошик
+                                </button>
+                                <button type="button" class="btn-remove-fav" data-id="${item.id}" title="Видалити з обраного">
+                                    ×
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                `).join('')}
+            </tbody>
+        </table>
+    `;
+}
+
 function renderFavoritesZone() {
+    renderFavoritesTable();
+
     const favoritesZone = document.getElementById('favoritesZone');
     if (!favoritesZone) return;
 
@@ -351,6 +476,60 @@ if (favoritesZone) {
             renderFavoritesZone();
             applyAllFilters();
         }
+    });
+}
+
+// Керування модальним вікном "Обране" (таблиця товарів)
+const favoritesOverlay = document.getElementById('favoritesOverlay');
+const favTableContainer = document.getElementById('favTableContainer');
+const btnAddAllFavToCart = document.getElementById('btnAddAllFavToCart');
+
+function openFavModal() {
+    renderFavoritesTable();
+    if (favoritesOverlay) favoritesOverlay.classList.remove('hidden');
+}
+
+function closeFavModal() {
+    if (favoritesOverlay) favoritesOverlay.classList.add('hidden');
+}
+
+if (favoritesOverlay) {
+    favoritesOverlay.addEventListener('mousedown', (event) => {
+        if (event.target === favoritesOverlay) {
+            closeFavModal();
+        }
+    });
+}
+
+if (favTableContainer) {
+    favTableContainer.addEventListener('click', (event) => {
+        const addBtn = event.target.closest('.btn-fav-to-cart');
+        if (addBtn) {
+            window.addToCart(addBtn.dataset.id);
+            addBtn.textContent = '✓ Додано';
+            setTimeout(() => {
+                addBtn.textContent = '+ У кошик';
+            }, 900);
+            return;
+        }
+
+        const removeBtn = event.target.closest('.btn-remove-fav');
+        if (removeBtn) {
+            const idToRemove = Number(removeBtn.dataset.id);
+            favoriteProductIds = favoriteProductIds.filter(id => id !== idToRemove);
+            saveFavoritesToStorage(favoriteProductIds);
+            renderFavoritesZone();
+            applyAllFilters();
+        }
+    });
+}
+
+if (btnAddAllFavToCart) {
+    btnAddAllFavToCart.addEventListener('click', () => {
+        if (favoriteProductIds.length === 0) return;
+        favoriteProductIds.forEach(id => window.addToCart(id));
+        closeFavModal();
+        openCartModal();
     });
 }
 
@@ -545,6 +724,15 @@ window.addEventListener('storage', (event) => {
         favoriteProductIds = loadFavoritesFromStorage();
         renderFavoritesZone();
         applyAllFilters();
+    }
+});
+
+document.addEventListener('click', (event) => {
+    if (event.target.closest('#openFavBtn')) {
+        openFavModal();
+    }
+    if (event.target.closest('#closeFavBtn')) {
+        closeFavModal();
     }
 });
 

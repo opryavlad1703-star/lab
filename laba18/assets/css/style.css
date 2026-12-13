@@ -996,3 +996,94 @@ body {
     cursor: not-allowed;
     transform: none !important;
 }
+/* Кнопка "Обране" в шапці та таблиця обраних товарів */
+.btn-fav-header {
+    font-weight: 600;
+}
+
+.modal-window-wide {
+    max-width: 680px;
+}
+
+.fav-modal-body {
+    padding: 1.25rem 1.75rem;
+    max-height: 55vh;
+    overflow-y: auto;
+}
+
+.fav-table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+}
+
+.fav-table th {
+    padding: 10px 12px;
+    font-size: 0.8rem;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--text-muted);
+    border-bottom: 2px solid var(--border-color);
+}
+
+.fav-table td {
+    padding: 12px;
+    border-bottom: 1px solid var(--border-color);
+    vertical-align: middle;
+}
+
+.fav-table tr:last-child td {
+    border-bottom: none;
+}
+
+.fav-table-product {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+
+.fav-table-img {
+    width: 48px;
+    height: 48px;
+    object-fit: contain;
+    background: #ffffff;
+    border-radius: var(--radius-sm);
+    padding: 4px;
+    border: 1px solid var(--border-color);
+    flex-shrink: 0;
+}
+
+.fav-table-title {
+    font-weight: 600;
+    font-size: 0.92rem;
+    line-height: 1.35;
+}
+
+.fav-table-cat {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+}
+
+.fav-table-price {
+    font-weight: 700;
+    color: var(--accent-color);
+    white-space: nowrap;
+}
+
+.fav-table-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    white-space: nowrap;
+}
+
+.btn-fav-to-cart {
+    padding: 8px 14px;
+    font-size: 0.85rem;
+}
+
+.fav-modal-footer {
+    display: block;
+    padding: 1.25rem 1.75rem;
+}
